@@ -1,7 +1,7 @@
 # 🛒 FreshList
 
 Listes de courses rangées par rayon, partagées en temps réel et utilisables hors-ligne.
-Site statique (GitHub Pages) + [Supabase](https://supabase.com) pour les comptes et les données.
+Site statique, avec des comptes pour partager ses listes en temps réel.
 
 ## Fichiers
 
@@ -14,12 +14,6 @@ Site statique (GitHub Pages) + [Supabase](https://supabase.com) pour les comptes
 | `catalog.js` | Catalogue de produits : rayons → sous-rayons → produits |
 | `sw.js` | Service worker : fonctionnement hors-ligne |
 | `manifest.json`, `icons/` | Installation sur l'écran d'accueil |
-| `supabase/migrations/` | Évolutions de la base de données |
-
-## Base de données
-
-Les scripts de `supabase/migrations/` s'appliquent dans l'ordre, via l'éditeur SQL de
-Supabase (ou `supabase db push`). Les migrations déjà présentes sont appliquées.
 
 ## Mettre à jour une bibliothèque
 
