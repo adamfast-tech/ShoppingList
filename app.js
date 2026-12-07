@@ -2,8 +2,8 @@
 // ══════════════════════════════════════════════════════
 //  ⚙️  CONFIGURATION
 // ══════════════════════════════════════════════════════
-const SUPABASE_URL  = 'https://uwghxfihxznhvhizujjn.supabase.co';
-const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV3Z2h4ZmloeHpuaHZoaXp1ampuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODExNTUxMjIsImV4cCI6MjA5NjczMTEyMn0.fPg0bcGYaGHrYOHKmAleR1gnjXjtxwqiIkpl3did_eA';
+const SUPABASE_URL  = 'https://cfcygkmrpxcjideljxxo.supabase.co';
+const SUPABASE_ANON = 'sb_publishable_i68zVFGjYsUyKef3b3p4Zw_x_COmUOS';
 const ZXING_URL = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.20.0/umd/index.min.js';
 const ZXING_SRI = 'sha384-DOP3OlIzNeWpufSZMxZihUYSqCAZFirsVmSAVg8ItvU9ac1FcQF6ZHjQ9CbCznNS';
 
@@ -150,12 +150,12 @@ function applyLocal(op) {
 
 function sendOp(op) {
   switch (op.t) {
-    case 'list.add':     return sb.from('lists').insert(op.row);
-    case 'list.update':  return sb.from('lists').update(op.patch).eq('id', op.id);
-    case 'list.delete':  return sb.from('lists').delete().eq('id', op.id);
-    case 'items.add':    return sb.from('items').insert(op.rows);
-    case 'item.update':  return sb.from('items').update(op.patch).eq('id', op.id);
-    case 'items.delete': return sb.from('items').delete().in('id', op.ids);
+    case 'list.add':     return sb.from('shopping_lists').insert(op.row);
+    case 'list.update':  return sb.from('shopping_lists').update(op.patch).eq('id', op.id);
+    case 'list.delete':  return sb.from('shopping_lists').delete().eq('id', op.id);
+    case 'items.add':    return sb.from('shopping_items').insert(op.rows);
+    case 'item.update':  return sb.from('shopping_items').update(op.patch).eq('id', op.id);
+    case 'items.delete': return sb.from('shopping_items').delete().in('id', op.ids);
   }
   return Promise.resolve({ error: null });
 }
@@ -231,8 +231,8 @@ async function refresh() {
   try {
     // Les règles de sécurité (RLS) ne renvoient que mes listes et celles partagées avec moi
     const [lists, items] = await Promise.all([
-      sb.from('lists').select('id, name, emoji, owner_id, created_at').order('created_at', { ascending: false }),
-      sb.from('items').select('id, list_id, name, qty, category, checked, created_at').order('created_at'),
+      sb.from('shopping_lists').select('id, name, emoji, owner_id, created_at').order('created_at', { ascending: false }),
+      sb.from('shopping_items').select('id, list_id, name, qty, category, checked, created_at').order('created_at'),
     ]);
     if (state.user?.id !== uid) return false;
     if (lists.error || items.error) {
@@ -289,8 +289,8 @@ function subscribeRealtime() {
     scheduleRefresh();
   };
   channel = sb.channel('freshlist-' + state.user.id)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, onChange)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'lists' }, onChange)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_items' }, onChange)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_lists' }, onChange)
     .subscribe();
 }
 
@@ -781,7 +781,7 @@ async function leaveList() {
   if (!navigator.onLine) { toast('📡 Connexion nécessaire pour quitter une liste'); return; }
   const ok = await confirmDialog(`Quitter « ${list.name} » ? Tu n'y auras plus accès.`, { ok: 'Quitter' });
   if (!ok) return;
-  const { data, error } = await sb.from('list_collaborators').delete()
+  const { data, error } = await sb.from('shopping_collaborators').delete()
     .eq('list_id', list.id).eq('user_id', state.user.id).select('id');
   if (error || !data?.length) {
     toast('❌ Impossible de quitter la liste. Demande à son propriétaire de te retirer.');
@@ -1389,7 +1389,7 @@ async function loadCollaborators() {
   const el = $('collaborators-list');
   if (!state.user) return;
   if (collaborators === null) el.innerHTML = '<p class="muted-note">Chargement…</p>';
-  const { data, error } = await sb.rpc('my_collaborators');
+  const { data, error } = await sb.rpc('shopping_my_collaborators');
   if (error) {
     collaborators = null;
     el.innerHTML = `<p class="muted-note">${navigator.onLine ? 'Liste des collaborateurs indisponible pour le moment.' : '📡 Disponible une fois en ligne.'}</p>`;
@@ -1421,15 +1421,9 @@ function renderCollaborators() {
 }
 
 async function findUserId(email) {
-  const { data, error } = await sb.rpc('find_user_by_email', { p_email: email });
-  if (!error) return data || null;
-  // Base pas encore mise à jour (fonction absente) : ancienne méthode
-  if (error.code === 'PGRST202' || error.code === '42883') {
-    const res = await sb.from('profiles').select('id').eq('email', email.toLowerCase()).maybeSingle();
-    if (res.error) throw res.error;
-    return res.data?.id || null;
-  }
-  throw error;
+  const { data, error } = await sb.rpc('shopping_find_user_by_email', { p_email: email });
+  if (error) throw error;
+  return data || null;
 }
 
 async function handleInviteSubmit(e) {
@@ -1450,7 +1444,7 @@ async function handleInviteSubmit(e) {
       toast("🤷 Aucun compte FreshList avec cet email. Envoie-lui le lien de l'app !");
       return;
     }
-    const { error } = await sb.from('list_collaborators').insert({ list_id: listId, user_id: userId });
+    const { error } = await sb.from('shopping_collaborators').insert({ list_id: listId, user_id: userId });
     if (error && error.code === '23505') { toast('ℹ️ Cette personne a déjà accès à la liste'); return; }
     if (error) throw error;
     $('invite-email').value = '';
@@ -1468,7 +1462,7 @@ async function removeCollaborator(listId, userId) {
   const list = getList(listId);
   const ok = await confirmDialog(`Retirer ${c?.full_name || c?.email || 'cette personne'} de « ${list?.name || 'la liste'} » ?`, { ok: 'Retirer' });
   if (!ok) return;
-  const { error } = await sb.from('list_collaborators').delete().eq('list_id', listId).eq('user_id', userId);
+  const { error } = await sb.from('shopping_collaborators').delete().eq('list_id', listId).eq('user_id', userId);
   if (error) { toast('❌ ' + friendlyError(error)); return; }
   toast('👋 Accès retiré');
   loadCollaborators();
